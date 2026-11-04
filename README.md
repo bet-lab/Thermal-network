@@ -1,87 +1,54 @@
+# Thermal-network
 
-## 개요
+Python modules for building thermal-network modeling: transient layer conduction, indoor air, solar radiation, convection, weather preprocessing and energy/exergy calculations.
 
-이 라이브러리는 건물 열  네트워크 모델링 및 시뮬레이션을 위한 다양한 모듈을 제공합니다. 각 모듈은 특정한 역할을 수행하며, 상호 연결되어 열 전달, 복사, 대류, 기상 데이터 등의 처리를 지원합니다.
+## Install
 
-## Installation
-```
+Python **3.10+** is declared in [pyproject.toml](pyproject.toml).
+
+```bash
 pip install git+https://github.com/BET-lab/Thermal-network.git
 ```
 
-## 모듈 설명
+For repository development, `uv sync` uses the project metadata and its configured dartwork-mpl Git source.
 
-### 1. `core.py`
+## Minimal construction example
 
-- **기능:**
-    - 단위 변환 (온도 변환: 섭씨 <-> 켈빈 등)
-    - 데이터 처리 (numpy 배열과 pandas DataFrame 변환)
-    - 시간 간격 보간 및 계산
-    - 건물 내부 공기 모델링 (`IndoorAir` 클래스)
-    - 건물 구조 및 층별 특성 모델링 (`Layer`, `Construction` 클래스)
-    - TDMA(삼대각 행렬 알고리즘)를 활용한 열 전달 시뮬레이션 수행
-    - 건물 엑서지 모델 실행
-
-### 2. `location.py`
-
-- **기능:**
-    - 한국 내 주요 지역의 위도 및 경도 정보를 제공하는 딕셔너리
-    - 특정 지역의 기상 데이터를 활용할 때 사용됨
-
-### 3. `radiation.py`
-
-- **기능:**
-    - 태양 복사 관련 계산 수행
-    - 태양 위치 (고도 및 방위각) 계산
-    - 전천일사(GHI)를 직접일사(BHI) 및 확산일사(DHI)로 변환
-    - 벽면 경사 및 방위각을 고려한 태양 복사량 계산
-    - `get_solar_position()`, `get_ext_rad()`, `Erbs_diffuse_fraction()`, `solar_to_unit_surface()` 등의 주요 함수 포함
-
-### 4. `weather.py`
-
-- **기능:**
-    - 기상 데이터 처리 및 보간 (입력값을 무조건 한 시간 간격의 데이터로 받음)
-    - `SimulationTimeParameters` 클래스: 시뮬레이션 시간 설정 및 처리
-    - `WeatherData` 클래스: 기온, 풍속, 일사량 데이터 전처리 및 변환
-    - 태양의 위치(고도, 방위각) 계산 후 저장
-
-### 5. `constant.py`
-
-- **기능:**
-    - 시간, 길이, 질량, 에너지, 압력 등의 단위 변환 상수 제공
-    - 각종 기본 물리 상수 정의 (예: `h2s = 3600`, `J2kWh = 1/3.6e6` 등)
-
-### 6. `convection.py`
-
-- **기능:**
-    - 외벽의 대류 열전달 계수 계산
-    - 표면 거칠기에 따라 대류 열전달 계수를 결정하는 `simple_combined_convection()` 함수 포함
-
-## 사용 예시
-
-각 모듈은 독립적으로 사용될 수 있으며, `core.py`에서 주요 함수들을 호출하여 통합적인 시뮬레이션을 수행할 수 있습니다. 예를 들어:
+This creates a one-layer wall and a timestamped simulation grid without requiring external weather data or starting a heat-transfer solve:
 
 ```python
-from thermal_network import core, weather, radiation
+import pandas as pd
+from thermal_network.core import Layer, Construction
+from thermal_network.weather import SimulationTimeParameters
 
-# 날씨 데이터 처리
-sim_params = weather.SimulationTimeParameters(PST=1.0, MST=24.0, dt=3600)
-weather_data = weather.WeatherData(location='서울', sim_time_params=sim_params,
-                                   temperature=np.array([10, 15, 20, 25, 30]),
-                                   wind_speed=np.array([1, 2, 3, 4, 5]),
-                                   GHI_MJm2=np.array([0, 1, 2, 3, 4]))
-
-# 태양 복사량 계산
-solar_radiation = radiation.solar_to_unit_surface(weather_data, some_construction)
-
+layer = Layer(L=0.10, dx=0.01, k=1.5, c=1000.0, rho=2000.0)
+wall = Construction(
+    name="example wall", layers=[layer], roughness="medium rough",
+    solar_absorptance=0.6, Tinit=20.0, area=10.0,
+    azimuth=180.0, tilt=90.0,
+)
+time = SimulationTimeParameters(
+    PST=1.0, MST=24.0, dt=3600.0,
+    start_time=pd.Timestamp("2024-01-01"),
+)
+print(wall.thick, time.end_time)
 ```
 
-## 개선 필요 사항
+Layer thickness/cell size are in m, conductivity in W/(m·K), specific heat in J/(kg·K), density in kg/m³ and area in m². `Construction` converts its initial temperature from °C to K. `PST`/`MST` are hours and `dt` is seconds. This example defines a construction and grid; a physical solve additionally needs compatible boundary conditions and weather inputs.
 
-- `core.py`:
-    - 입력 온도를 켈빈 단위로 자동 변환 기능 추가 필요
-    - 저장 csv 파일 네이밍 고민 및 컬럼 수정 필요 
-- `radiation.py`:
-    - 기상데이터 선형보간에 따른 일출전, 일몰후 존재하는 직달일사 값 제거 알고리즘 구현 필요 
-- `weather.py`:
-    - `start_time` 설정을 통한 유연한 시뮬레이션 시작 기능 추가 필요
-    - 입력 기상 데이터의 시간간격을 자유롭게 설정할 수 있게 설정 필요 (현재는 1시간 간격이 디폴트임)
+## Modules
+
+| Source | Responsibility |
+| --- | --- |
+| [core.py](src/thermal_network/core.py) | Unit/data utilities, time interpolation, `IndoorAir`, `Layer`, `Construction`, TDMA conduction and building exergy calculations. |
+| [weather.py](src/thermal_network/weather.py) | `SimulationTimeParameters`, hourly weather preprocessing, interpolation and solar-position preparation. |
+| [radiation.py](src/thermal_network/radiation.py) | Solar position, extraterrestrial radiation, Erbs diffuse fraction and irradiance on oriented surfaces. |
+| [convection.py](src/thermal_network/convection.py) | Roughness-dependent external convection coefficients. |
+| [location.py](src/thermal_network/location.py) | Korean location latitude/longitude dictionary; preserve Korean location keys such as `서울`. |
+| [constant.py](src/thermal_network/constant.py) | Physical constants and time/energy/length/pressure conversions. |
+
+`SimulationTimeParameters.start_time` already accepts a `pandas.Timestamp` and builds calendar ranges. It labels the simulation grid; it does not establish arbitrary input-weather sampling or automatic alignment to any annual weather file. `WeatherData` still assumes hourly source values. Inspect the [research notebook](src/thermal_network/test.ipynb) and source signatures for coupled examples; match array lengths, time origin and the selected construction before calling `solar_to_unit_surface`.
+
+## Known development limitations
+
+Weather source intervals remain hourly; linear interpolation can leave direct irradiance near sunrise/sunset that requires further treatment. CSV naming/columns and temperature conventions across calculation methods also need care. The existing source does not establish a general current validation envelope, and an example construction is not field validation.
