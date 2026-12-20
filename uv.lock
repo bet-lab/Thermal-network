@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
@@ -2193,11 +2193,11 @@ wheels = [
 
 [[package]]
 name = "types-python-dateutil"
-version = "2.9.0.20241206"
+version = "2.9.0.20261216"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/a9/60/47d92293d9bc521cd2301e423a358abfac0ad409b3a1606d8fbae1321961/types_python_dateutil-2.9.0.20241206.tar.gz", hash = "sha256:18f493414c26ffba692a72369fea7a154c502646301ebfe3d56a04b3767284cb", size = 13802, upload-time = "2024-12-06T02:56:41.019Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ea/5f/1493306cd8af2b5d612929888e02d7220c4b9657c89988c42db989bea372/types_python_dateutil-2.9.0.20261216.tar.gz", hash = "sha256:6590549f295f8211ac2c0f81a71c803f4da28f3eba1a46e97b517d28305f9227", size = 18134, upload-time = "2026-12-16T12:57:46.519Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0f/b3/ca41df24db5eb99b00d97f89d7674a90cb6b3134c52fb8121b6d8d30f15c/types_python_dateutil-2.9.0.20241206-py3-none-any.whl", hash = "sha256:e248a4bc70a486d3e3ec84d0dc30eec3a5f979d6e7ee4123ae043eedbb987f53", size = 14384, upload-time = "2024-12-06T02:56:39.412Z" },
+    { url = "https://files.pythonhosted.org/packages/9f/57/4068b210d32c332fd59e795292e4165ee40669e2d71dcab11718fa026305/types_python_dateutil-2.9.0.20261216-py3-none-any.whl", hash = "sha256:d6a32cc3f2feb596b13f6fef949936b31f366d616ea39cd4d7449c49342864f1", size = 18567, upload-time = "2026-12-16T12:57:45.79Z" },
 ]
 
 [[package]]
