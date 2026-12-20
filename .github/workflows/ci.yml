@@ -1,0 +1,77 @@
+name: Locked CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 1 * * 1'
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('locked-pr-{0}', github.event.pull_request.number) || format('locked-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  matrix:
+    name: Select Python versions
+    runs-on: ubuntu-latest
+    outputs:
+      python: ${{ steps.versions.outputs.python }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Select Python versions and check Dependabot metadata
+        id: versions
+        env:
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        shell: bash
+        run: |
+          versions='["3.12","3.13","3.14"]'
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            if [[ "$PR_AUTHOR" == 'dependabot[bot]' ]]; then
+              metadata_changes=$(git diff --name-only HEAD^1 HEAD -- pyproject.toml)
+              if [[ -n "$metadata_changes" ]]; then
+                echo 'Dependabot must leave pyproject.toml unchanged.' >&2
+                exit 1
+              fi
+            fi
+            changes=$(git diff --name-only --no-renames HEAD^1 HEAD -- . ':(exclude)README.md' ':(exclude)docs/**')
+            if [[ -z "$changes" ]]; then
+              versions='["3.12","3.14"]'
+            fi
+          fi
+          echo "python=$versions" >> "$GITHUB_OUTPUT"
+
+  regression:
+    name: Locked Python ${{ matrix.python }}
+    needs: matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ${{ fromJSON(needs.matrix.outputs.python) }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.12.9'
+          enable-cache: true
+          save-cache: ${{ github.event_name != 'release' }}
+          cache-dependency-glob: uv.lock
+          cache-suffix: locked-python-${{ matrix.python }}
+      - name: Check lock, installed dependencies and TDMA
+        env:
+          TEST_PYTHON: ${{ matrix.python }}
+        run: uv run --no-project --python 3.12 scripts/check.py locked "$TEST_PYTHON"
