@@ -4,7 +4,7 @@ Python modules for building thermal-network modeling: transient layer conduction
 
 ## Install
 
-Python **3.10+** is declared in [pyproject.toml](pyproject.toml).
+Python **3.12+** is declared in [pyproject.toml](pyproject.toml).
 
 ```bash
 pip install git+https://github.com/BET-lab/Thermal-network.git
