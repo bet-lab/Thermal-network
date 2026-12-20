@@ -12,6 +12,39 @@ pip install git+https://github.com/BET-lab/Thermal-network.git
 
 For repository development, `uv sync` uses the project metadata and its configured dartwork-mpl Git source.
 
+## Regression and compatibility checks
+
+Run these commands from the repository root. GitHub Actions uses the same commands with uv 0.12.9.
+
+```bash
+uv run --no-project --python 3.12 scripts/check.py locked 3.12
+uv run --no-project --python 3.12 scripts/check.py candidate 3.12
+uv run --no-project --python 3.12 scripts/check.py probe 3.15
+```
+
+The first Python argument runs the check script. The last selects the Python under test and
+can also be a path to a Python executable. Each command uses a fresh temporary environment
+and prints the Python and dependency versions, package consistency check, TDMA case counts,
+and maximum absolute errors.
+
+- **Locked CI** checks that `uv.lock` matches the project metadata and installs it. Pull
+  requests to `main` run Python 3.12 and 3.14, with 3.13 added for changes outside `README.md`
+  and `docs/`. Pushes to `main`, weekly runs and published releases run all three.
+- **Stable dependency candidates** run weekly and on manual workflow dispatch on 3.12–3.14.
+  They freshly resolve the highest compatible stable dependencies under the project's actual
+  constraints, keeping dartwork-mpl at its locked Git source and commit. Check the workflow
+  logs or retained artifacts for the resolved versions or failure diagnostics.
+- **Python 3.15 lock preflight** runs in the same weekly and manual workflow. Install stable
+  CPython 3.15 separately for a local run. This exploratory check tests installation of the
+  current lock and the same regression, so installation or numerical failures remain visible.
+  The locked CI matrix covers Python 3.12–3.14.
+
+Dependabot proposes grouped monthly lockfile updates while keeping dartwork-mpl on its current
+Git revision. Review the proposed lock changes and regression results before merging. Review the
+Python floor annually against the CPython release lifecycle, dependency availability, and
+downstream environments. Evaluate a floor change with locked installs and TDMA runs before
+changing `requires-python` and the CI matrix.
+
 ## Minimal construction example
 
 This creates a one-layer wall and a timestamped simulation grid without requiring external weather data or starting a heat-transfer solve:

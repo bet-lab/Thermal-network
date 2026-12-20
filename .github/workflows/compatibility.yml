@@ -1,0 +1,71 @@
+name: Compatibility checks
+
+on:
+  schedule:
+    - cron: '41 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    name: Stable dependency candidates on Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        python: ['3.12', '3.13', '3.14']
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.12.9'
+          enable-cache: false
+      - name: Resolve, install and test stable candidates
+        shell: bash
+        env:
+          TEST_PYTHON: ${{ matrix.python }}
+        run: uv run --no-project --python 3.12 scripts/check.py candidate "$TEST_PYTHON" 2>&1 | tee candidate.log
+      - name: Keep candidate diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: stable-candidates-python-${{ matrix.python }}
+          path: candidate.log
+          if-no-files-found: error
+          retention-days: 30
+
+  python-315:
+    name: Python 3.15 lock preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        id: python
+        with:
+          python-version: '3.15'
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.12.9'
+          enable-cache: false
+      - name: Install and test the checked-in lock on Python 3.15
+        shell: bash
+        env:
+          TEST_PYTHON: ${{ steps.python.outputs.python-path }}
+        run: uv run --no-project --python 3.12 scripts/check.py probe "$TEST_PYTHON" 2>&1 | tee python-315.log
+      - name: Keep preflight diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: python-315-lock-preflight
+          path: python-315.log
+          if-no-files-found: error
+          retention-days: 30
