@@ -48,8 +48,8 @@ class TiltedBeamTest(unittest.TestCase):
     # Daily beam [kWh/m2] from pvlib 0.16.2 alone, for the sun path and irradiance of clear_day(day, 300):
     # erbs(ghi, 90 - altitude, day_of_year)["dni"], then beam_component(tilt, azimuth, 90 - altitude, ...).
     PVLIB_DAILY_BEAM = {
-        "2024-06-21": {(90, 180): 0.9986, (90, 90): 3.0865, (0, 180): 7.1899, (30, 180): 6.3774, (30, 0): 6.1023},
-        "2024-12-21": {(90, 180): 3.9624, (90, 90): 1.0135, (0, 180): 1.9020, (30, 180): 3.6284, (30, 0): 0.0},
+        "2024-06-21": {(90, 180): 1.0201, (90, 90): 3.0921, (0, 180): 7.1906, (30, 180): 6.3901, (30, 0): 6.0909},
+        "2024-12-21": {(90, 180): 3.9491, (90, 90): 1.0044, (0, 180): 1.8787, (30, 180): 3.6015, (30, 0): 0.0},
     }
 
     def test_daily_beam_matches_pvlib(self) -> None:
@@ -102,7 +102,7 @@ class TiltedBeamTest(unittest.TestCase):
     def test_low_sun_beam_is_neither_cut_nor_spiked(self) -> None:
         """Interpolated hourly irradiance must give a plausible, continuous beam near sunrise and sunset.
 
-        523.4 W/m2 is pvlib 0.16.2's largest direct normal irradiance below 12° altitude on these
+        522.7 W/m2 is pvlib 0.16.2's largest direct normal irradiance below 12° altitude on these
         days when irradiance and sun position match: erbs(ghi, 90 - altitude, day_of_year)["dni"].
         """
         for day in self.DAYS:
@@ -117,7 +117,7 @@ class TiltedBeamTest(unittest.TestCase):
                     self.assertTrue(np.isfinite(beam).all())
                     self.assertTrue((beam[lit] > 0).all(), "beam is missing while the sun shines on the wall")
                     self.assertEqual(np.abs(beam[altitude <= 0]).max(), 0.0)
-                    self.assertLess(beam[low].max(), 1.2 * 523.4)
+                    self.assertLess(beam[low].max(), 1.2 * 522.7)
                     self.assertLess(np.abs(np.diff(beam)).max(), 40.0, "beam jumps within one minute")
 
     def test_one_sun_position_serves_several_irradiances(self) -> None:
