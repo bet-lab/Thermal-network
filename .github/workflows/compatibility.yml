@@ -1,8 +1,6 @@
 name: Compatibility checks
 
 on:
-  schedule:
-    - cron: '41 2 * * 1'
   workflow_dispatch:
 
 permissions:
