@@ -99,7 +99,8 @@ def main() -> None:
         run("uv", "pip", "freeze", "--python", python)
         check_installed_git_source(python, env)
         run("uv", "pip", "check", "--python", python)
-        for test in ("test_tdma_equilibrium.py", "test_room_time_step.py", "test_tilted_beam.py"):
+        for test in ("test_tdma_equilibrium.py", "test_room_time_step.py", "test_tilted_beam.py",
+                     "test_hourly_irradiance.py"):
             run(python, f"tests/{test}")
 
 
