@@ -1,4 +1,4 @@
-"""Run the TDMA regression in a fresh locked, candidate, or Python 3.15 environment."""
+"""Run the regression tests in a fresh locked, candidate, or Python 3.15 environment."""
 
 import argparse
 import json
@@ -99,7 +99,8 @@ def main() -> None:
         run("uv", "pip", "freeze", "--python", python)
         check_installed_git_source(python, env)
         run("uv", "pip", "check", "--python", python)
-        run(python, "tests/test_tdma_equilibrium.py")
+        for test in ("test_tdma_equilibrium.py", "test_room_time_step.py", "test_tilted_beam.py"):
+            run(python, f"tests/{test}")
 
 
 if __name__ == "__main__":

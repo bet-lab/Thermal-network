@@ -297,12 +297,41 @@ def TDMA(Construction: Construction, T: np.ndarray, T_L: float, T_R: float, dt: 
     return np.dot(A_inv, B).flatten()
 
 
+def _boundary_response(construction: Construction, dt: float) -> np.ndarray:
+    """
+    한 스텝 뒤의 셀 온도가 양쪽 경계값에 얼마나 반응하는지 계산합니다.
+
+    TDMA는 온도에 대해 선형이라 이 반응은 dt와 구조체에만 의존합니다.
+
+    Returns:
+    --------
+    np.ndarray
+        [셀, 2] 배열 [K/K]. 0열은 새 시각의 왼쪽 표면온도(TDMA에는 이전 시각과의 평균이 들어가므로 1 K당 0.5 K),
+        1열은 TDMA에 넣는 오른쪽 경계온도에 대한 반응
+    """
+    rest = np.zeros(construction.total_discretization_num)
+    return np.column_stack((TDMA(construction, rest, 0.5, 0.0, dt), TDMA(construction, rest, 0.0, 1.0, dt)))
+
+
 def run_building_exergy_model_fully_unsteady(
         structure : List[Construction],
         weather   : wd.WeatherData,
         indoor_air: IndoorAir,
         save_path : str,
         ): 
+    """
+    구조체와 실내공기를 함께 풀고 온도, 열유속, 엑서지 결과를 save_path에 CSV로 저장합니다.
+
+    한 스텝의 새 셀 온도, 양쪽 표면온도, 실내공기 온도를 연립해서 풉니다.
+    - 구조체 내부와 실외 표면: Crank-Nicolson. 이전 시각과 새 시각의 열유속을 평균합니다.
+    - 실내공기와 실내 표면: 새 시각의 온도를 쓰는 음해법. 공기의 시정수보다 긴 dt에서도 발산하지 않습니다.
+      구조체가 내보내는 열과 실내공기가 받는 열이 같아 한 스텝의 에너지가 보존됩니다.
+    저장되는 온도와 열유속(q, q_ia)은 초기 시각을 포함해 모두 같은 행의 시각의 값입니다.
+    q_ia * dt는 바로 앞 시각부터 그 시각까지 실내공기에 저장된 열이며, 첫 행은 초기 조건의 순간값입니다.
+    환기열은 indoor_air.heat_gain_by_ACH를 시작할 때 한 번 불러 얻은 열전달계수[W/K]로 계산합니다. 이 메서드를
+    재정의한다면 결과가 (외기온도 - 실내공기 온도)에 비례하고 시간에 따라 바뀌지 않아야 합니다.
+    계산이 끝나면 indoor_air.temperature는 저장된 마지막 행보다 한 스텝 뒤의 온도[K]로 바뀝니다.
+    """
     
     # Parameters for simulation
     sim_time_params = weather.sim_time_params
@@ -317,7 +346,6 @@ def run_building_exergy_model_fully_unsteady(
     
     # Overall heat transfer coefficients [W/m2K]
     h_ib = indoor_air.h_ib
-    R_ib = 1 / h_ib
     
     # Initialize matrices # [component][time, node] 
     T                 = [np.zeros((tN+1, construction.total_discretization_num)) for construction in structure]
@@ -333,8 +361,6 @@ def run_building_exergy_model_fully_unsteady(
     # Set initial conditions
     for cidx, construction in enumerate(structure):
         T[cidx][0,:] = construction.Tinit
-        T_L[cidx][0,:] = construction.Tinit
-        T_R[cidx][0,:] = construction.Tinit
 
     # Calculate solar radiation
     for i in range(len(structure)):
@@ -343,39 +369,75 @@ def run_building_exergy_model_fully_unsteady(
                                             construction = structure[i],
                                             )
 
+    # Outdoor convection coefficient of each construction [W/m2K]
+    h_co = [cv.simple_combined_convection(construction.roughness, wind_speed) for construction in structure]
+
+    # Air change conductance [W/K] and air heat capacity over one time step [W/K]
+    G_ACH = indoor_air.heat_gain_by_ACH(indoor_air.temperature + 1, dt) / dt
+    G_air = indoor_air.C * indoor_air.volume / dt
+
+    # Conductance from the innermost cell to the indoor air [W/m2K]
+    U_in = [h_ib * construction.K_R[-1] / (h_ib + construction.K_R[-1]) for construction in structure]
+
+    response = [_boundary_response(construction, dt) for construction in structure]
+
+    def update_interfaces_and_fluxes(n):
+        """시각 n의 셀, 실내공기, 외기온도로 같은 시각의 경계면 온도와 열유속을 채웁니다."""
+        for cidx, construction in enumerate(structure):
+            # Calculate interface temperatures
+            T_L[cidx][n, 0]  = (construction.K_L[0] * T[cidx][n, 0] + h_co[cidx][n] * Toa[n,0] + Normal_irradiance[cidx][n]) / (construction.K_L[0] + h_co[cidx][n])
+            T_R[cidx][n, -1] = (construction.K_R[-1] * T[cidx][n, -1] + h_ib * Tia[n,0]) / (construction.K_R[-1] + h_ib)
+
+            # Linear interpolation for interface temperatures
+            T_L[cidx][n, 1:]  = T[cidx][n, :-1] + (T[cidx][n, 1:] - T[cidx][n, :-1]) * (construction.dx[:-1] / (construction.dx[:-1] + construction.dx[1:]))
+            T_R[cidx][n, :-1] = T_L[cidx][n, 1:]
+
+            # Calculate heat fluxes
+            q_in[cidx][n, 1:] = construction.K_L[1:] * (T[cidx][n, :-1] - T[cidx][n, 1:])
+            q_in[cidx][n, 0] = construction.K_L[0] * (T_L[cidx][n, 0] - T[cidx][n, 0])
+            q_out[cidx][n, :-1] = construction.K_R[:-1] * (T[cidx][n, :-1] - T[cidx][n, 1:])
+            q_out[cidx][n, -1] = construction.K_R[-1] * (T[cidx][n, -1] - T_R[cidx][n, -1])
+            q[cidx][n, :] = (q_in[cidx][n, :] + q_out[cidx][n, :]) / 2
+
+        Q_surf = sum(h_ib * construction.area * (T_R[cidx][n, -1] - Tia[n,0]) for cidx, construction in enumerate(structure)) # [W]
+        q_ia[n,0] = Q_surf + G_ACH * (Toa[n,0] - Tia[n,0]) # [W]
+
+    update_interfaces_and_fluxes(0)
+
     # Main simulation time loop
     for n in tqdm(range(tN), desc="Simulation progress"):
 
-        # Calculate heat gain and update indoor air temperature
-        Q_surf = sum(h_ib * construction.area * (T_R[cidx][n, -1] - Tia[n,0]) for cidx, construction in enumerate(structure)) * dt # [J]
-        Q_ACH = indoor_air.heat_gain_by_ACH(Toa[n,0], dt) # [J] 
-        q_ia[n,0] = (Q_surf + Q_ACH) / dt # [W]
-        indoor_air.temp_update(heat_gain = Q_surf + Q_ACH)
-        Tia[n+1,0] = indoor_air.temperature
-        
-        # construction loop
+        # Express the new cell temperatures as (fixed part) + (part per 1 K of new indoor air temperature)
+        T_fixed, T_per_K = [], []
         for cidx, construction in enumerate(structure):
-            # Calculate outdoor convection coefficient
-            h_co = cv.simple_combined_convection(construction.roughness, wind_speed) # [W/m2K]
-            R_co = 1 / h_co
+            K_out, K_in, h_out = construction.K_L[0], construction.K_R[-1], h_co[cidx][n+1]
+            first, last = response[cidx][0], response[cidx][-1]
 
-            # TDMA calculation
-            T[cidx][n+1, :] = TDMA(construction, T[cidx][n, :], T_L[cidx][n, 0], T_R[cidx][n, -1], dt)
+            # Cell temperatures with both unknown boundary values at 0 K
+            T_zero = TDMA(construction, T[cidx][n, :], T_L[cidx][n, 0] / 2, 0, dt)
 
-            # Calculate interface temperatures
-            T_L[cidx][n+1, 0]  = (T[cidx][n+1, 0] / construction.R_L[0]   + Toa[n+1,0] / R_co[n+1] + Normal_irradiance[cidx][n+1]) / (1 / construction.R_L[0] + 1 / R_co[n+1])
-            T_R[cidx][n+1, -1] = (T[cidx][n+1, -1] / construction.R_R[-1] + Tia[n+1,0] / R_ib) / (1 / R_ib + 1 / construction.R_R[-1])
-            
-            # Linear interpolation for interface temperatures
-            T_L[cidx][n+1, 1:]  = T[cidx][n+1, :-1] + (T[cidx][n+1, 1:] - T[cidx][n+1, :-1]) * (construction.dx[:-1] / (construction.dx[:-1] + construction.dx[1:]))
-            T_R[cidx][n+1, :-1] = T[cidx][n+1, :-1] + (T[cidx][n+1, 1:] - T[cidx][n+1, :-1]) * (construction.dx[:-1] / (construction.dx[:-1] + construction.dx[1:]))
-            
-            # Calculate heat fluxes
-            q_in[cidx][n+1, 1:] = construction.K_L[1:] * (T[cidx][n+1, :-1] - T[cidx][n+1, 1:])
-            q_in[cidx][n+1, 0] = construction.K_L[0] * (T_L[cidx][n+1, 0] - T[cidx][n+1, 0])
-            q_out[cidx][n+1, :-1] = construction.K_R[:-1] * (T[cidx][n+1, :-1] - T[cidx][n+1, 1:])
-            q_out[cidx][n+1, -1] = construction.K_R[-1] * (T[cidx][n+1, -1] - T_R[cidx][n+1, -1])
-            q[cidx][n+1, :] = (q_in[cidx][n+1, :] + q_out[cidx][n+1, :]) / 2
+            # Unknowns: new outdoor surface temperature and TDMA's right boundary temperature
+            # row 0: heat balance of the outdoor surface at the new time
+            # row 1: TDMA's right boundary flux, K_in * (step-mean cell - boundary), equals U_in * (new cell - new air)
+            balance = np.array([[K_out + h_out, 0], [0, K_in]])
+            balance[0] -= K_out * first
+            balance[1] += (U_in[cidx] - K_in / 2) * last
+            fixed = [K_out * T_zero[0] + h_out * Toa[n+1,0] + Normal_irradiance[cidx][n+1],
+                     K_in * T[cidx][n, -1] / 2 - (U_in[cidx] - K_in / 2) * T_zero[-1]]
+            T_fixed.append(T_zero + response[cidx] @ np.linalg.solve(balance, fixed))
+            T_per_K.append(response[cidx] @ np.linalg.solve(balance, [0, U_in[cidx]]))
+
+        # Heat balance of the indoor air at the new time
+        UA = [U_in[cidx] * construction.area for cidx, construction in enumerate(structure)] # [W/K]
+        gain = G_air * Tia[n,0] + G_ACH * Toa[n+1,0] + sum(UA[cidx] * T_fixed[cidx][-1] for cidx in range(len(structure))) # [W]
+        loss = G_air + G_ACH + sum(UA[cidx] * (1 - T_per_K[cidx][-1]) for cidx in range(len(structure))) # [W/K]
+        Tia[n+1,0] = gain / loss
+        indoor_air.temperature = Tia[n+1,0]
+
+        for cidx in range(len(structure)):
+            T[cidx][n+1, :] = T_fixed[cidx] + T_per_K[cidx] * Tia[n+1,0]
+
+        update_interfaces_and_fluxes(n+1)
 
 
     # n + 1/2 time step data 총 데이터 수 (tN+1 -> tN)
