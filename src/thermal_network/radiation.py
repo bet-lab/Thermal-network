@@ -22,6 +22,7 @@ deg2min = 4        # 1 degree = 4 minutes
 hour2deg = 15      # 1 hour = 15 degrees
 deg_360 = 360
 earth_axial_tilt = 23.45  # Earth's axial tilt [deg]
+clear_sky_tolerance = 1.2 # Beam may exceed its clear-sky estimate by this factor [-]
 
 # 3. Solar Position Functions
 ## 3.1. Equation of Time
@@ -155,11 +156,32 @@ def Erbs_diffuse_fraction(
     return DHI
 
 ## 4.3. Solar Radiation Conversion Functions
+def _clear_sky_BHI(
+        weather: wd.WeatherData,
+        ):
+    """
+    estimate clear-sky beam irradiance on a horizontal surface.
+
+    Atmospheric transmittance is 0.7**(AM**0.678) (Meinel and Meinel, 1976) with the relative
+    air mass AM of Kasten and Young (1989), which stays finite at the horizon.
+
+    Returns:
+        array: Clear-sky BHI (W/m²), 0 when the sun is below the horizon
+    """
+    sol_alt = np.maximum(0, weather.sol_alt)
+    air_mass = 1 / (np.sin(c.d2r * sol_alt) + 0.50572 * (sol_alt + 6.07995)**-1.6364)
+    return get_ext_rad(weather) * 0.7**(air_mass**0.678)
+
 def get_BHI_DHI(
         weather: wd.WeatherData,
         ):
     """
     Convert Global Horizontal Irradiance to Beam and Diffuse components.
+
+    WeatherData places each hourly GHI at the end of its hour, so afternoon GHI is too high for the
+    solar altitude and BHI / sin(altitude) grows without bound towards sunset. BHI is therefore
+    limited to clear_sky_tolerance times its clear-sky estimate. The excess is counted as diffuse,
+    so BHI + DHI is always GHI.
     
     Args:
         GHI_MJm2 (float/array): Global Horizontal Irradiance (MJ/m²)
@@ -170,9 +192,9 @@ def get_BHI_DHI(
         tuple: (BHI, DHI) in W/m²
     """
     GHI = weather.GHI
-    DHI = Erbs_diffuse_fraction(weather)
-    BHI = GHI - DHI
-    return BHI, DHI
+    BHI = GHI - Erbs_diffuse_fraction(weather)
+    BHI = np.minimum(BHI, clear_sky_tolerance * np.asarray(_clear_sky_BHI(weather)))
+    return BHI, GHI - BHI
 
 def get_delta_azi(
         solar_azimuth: np.array,
@@ -200,32 +222,29 @@ def get_Norm_BHI(
         construction,
         ):
     """
-    2024-12-15 에러 발견
     get beam radiation on tilted surface.
-    delta가 90도 이상일 때 -> 0으로 처리
 
+    cos(입사각) = sin(고도)cos(경사) + cos(고도)sin(경사)cos(방위각 차)
+    해가 면의 뒤쪽에 있으면(cos(입사각) < 0) 0이고, 해가 지평선 아래에 있어도 0입니다.
+    방위각 차가 90도 이상이어도 해가 높으면 지붕에는 직달일사가 닿습니다.
     
     Args:
-        BHI (float/array): Beam Horizontal Irradiance
-        delta_azimuth (float/array): Difference in azimuth angles
-        solar_altitude (float/array): Solar altitude angle
-        surface_tilt (float): Surface tilt angle
+        weather: sol_alt, sol_azi (deg), GHI (W/m²), sim_time_params를 가진 기상 데이터
+        construction: tilt (deg, 0 = 수평 지붕, 90 = 수직 벽), azimuth (deg, 북쪽 0, 시계방향)를 가진 구조체
     
     Returns:
-        float/array: Beam radiation on tilted surface
+        array: Beam radiation on tilted surface (W/m²)
     """
-    sol_alt = weather.sol_alt
+    sol_alt = c.d2r * np.asarray(weather.sol_alt, dtype=float)
+    sin_alt, cos_alt = np.sin(sol_alt), np.cos(sol_alt)
     BHI, DHI = get_BHI_DHI(weather)
-    surface_tilt = construction.tilt
+    surface_tilt = c.d2r * construction.tilt
     delta_azimuth = get_delta_azi(weather.sol_azi, construction.azimuth)
 
-    Norm_BHI = np.where(delta_azimuth < 90, 
-                    np.where(sol_alt < 12, 0, np.maximum(0, np.sin(c.d2r * (sol_alt + surface_tilt)) # 태양고도각과 벽체 기울기에 의한 일사 감소비율 (옆에서 보았을 때) 
-                                                            * np.cos(c.d2r * delta_azimuth))) # 방위각 차이에 의한 일사 감소비율 (위에서 보았을 때)
-                                                            * BHI / np.sin(c.d2r * sol_alt) # 수평 -> Q_incident
-                    ,0)
+    cos_incidence = sin_alt * np.cos(surface_tilt) + cos_alt * np.sin(surface_tilt) * np.cos(c.d2r * delta_azimuth)
+    DNI = np.asarray(BHI) / np.where(sin_alt > 0, sin_alt, 1) # 수평 -> 법선면 (해가 지평선 아래면 BHI가 0)
     
-    return Norm_BHI
+    return DNI * np.maximum(0, cos_incidence)
 
 
 ## 4.4. Total Solar Radiation on Tilted Surface
