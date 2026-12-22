@@ -25,13 +25,15 @@ uv run --no-project --python 3.12 scripts/check.py probe 3.15
 The first Python argument runs the check script. The last selects the Python under test and
 can also be a path to a Python executable. Each command uses a fresh temporary environment
 and prints the Python and dependency versions, package consistency check, and the results of
-three regression tests:
+four regression tests:
 
 - [TDMA conduction](tests/test_tdma_equilibrium.py): case counts and maximum absolute errors.
 - [Room and wall time steps](tests/test_room_time_step.py): indoor air against exact solutions for
   steps of 60–3600 s, and energy conservation of the saved temperatures and heat flows.
 - [Beam on walls and roofs](tests/test_tilted_beam.py): daily totals against pvlib, incidence
   geometry, and low sun with interpolated hourly irradiance.
+- [Hourly irradiance](tests/test_hourly_irradiance.py): wall beam from hourly sums against pvlib,
+  the time each hourly sum belongs to, and conservation of the measured energy.
 
 - **Locked CI** checks that `uv.lock` matches the project metadata and installs it. Pull
   requests to `main` run Python 3.12 and 3.14, with 3.13 added for changes outside `README.md`
@@ -90,4 +92,4 @@ Layer thickness/cell size are in m, conductivity in W/(m·K), specific heat in J
 
 ## Known development limitations
 
-Weather source intervals remain hourly. `WeatherData` places each hourly value at the end of its hour, so on clear days irradiance is too low for the sun position in the morning and too high in the afternoon, most of all near sunset. Beam irradiance is therefore limited to 1.2 times a clear-sky estimate and the excess is counted as diffuse; east walls still receive too little beam and west walls too much. Walls are solved with Crank–Nicolson, so with long steps and thin cells the outermost cells oscillate after a sudden change of outdoor conditions. In a 20 cm concrete wall with 1 cm cells, a 20 K change leaves cell temperatures up to 2.6 K off after one hour at 3600 s steps and 0.06 K at 600 s. Reduce the step until outer-surface results stop changing. CSV naming/columns and temperature conventions across calculation methods also need care. The existing source does not establish a general current validation envelope, and an example construction is not field validation.
+Weather source intervals remain hourly. `WeatherData` reads each irradiance value as the sum over the hour that ends at its time, as in KMA hourly files, and temperature and wind speed as readings at that time. If a file labels each hour by its start, move its irradiance one position later before passing it. Each hour's mean irradiance is placed in the middle of the hour and interpolated linearly. For time steps that divide an hour this keeps the measured total, but it smooths the curve, so around sunrise and sunset irradiance can be too high for the sun position. Beam irradiance is therefore limited to 1.2 times a clear-sky estimate and the excess is counted as diffuse; for a synthetic clear sky this acts only below about 13° solar altitude. In measured data it also acts higher, when the air is very clear or clouds change within the hour: in a year of Gwangju data up to 33°, removing 1.5 % of the beam. On the three synthetic clear days tested, at 60 s steps, the daily beam on east, south and west walls is within 5 % of pvlib. Walls are solved with Crank–Nicolson, so with long steps and thin cells the outermost cells oscillate after a sudden change of outdoor conditions. In a 20 cm concrete wall with 1 cm cells, a 20 K change leaves cell temperatures up to 2.6 K off after one hour at 3600 s steps and 0.06 K at 600 s. Reduce the step until outer-surface results stop changing. CSV naming/columns and temperature conventions across calculation methods also need care. The existing source does not establish a general current validation envelope, and an example construction is not field validation.

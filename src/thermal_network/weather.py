@@ -217,6 +217,7 @@ class WeatherData:
         
     GHI_MJm2 : np.ndarray
         단위면적당 1시간동안 일사된 수평전천일사량으로 확산일사와 직달일사가 합산된 값임
+        기상청 시간자료처럼 i번째 값은 시작 시각의 i시간 뒤에 끝나는 1시간의 합계임 (온도와 풍속은 그 시각의 값)
         
     standard_longitude: float
         한국의 표준 경도로 기본값은 135로 설정
@@ -237,6 +238,7 @@ class WeatherData:
         
     GHI : np.array
         tN+1 타임스텝까지 보간된 일사량 데이터 array
+        각 1시간의 평균 일사량을 그 1시간의 한가운데에 두고 선형 보간함
         
     Examples
     --------
@@ -292,7 +294,7 @@ class WeatherData:
         self.sol_azi = self.sol_azi[:tN+1]
         
         # Global Horizontal Irradiance (GHI) data (MJ/m² -> W/m²)
-        self.GHI = core.interpolate_hourly_data(
-                self.GHI_MJm2 * c.MJ2J / c.h2s, 
-                self.sim_time_params.dt
-            )[:tN+1]
+        # The i-th value is the sum over the hour that ends at hour i, so its mean belongs to hour i - 0.5
+        hours = np.arange(len(self.GHI_MJm2))
+        step_hours = core.interpolate_hourly_data(hours, self.sim_time_params.dt)  # time of each step, up to the last value
+        self.GHI = np.interp(step_hours, hours - 0.5, self.GHI_MJm2 * c.MJ2J / c.h2s)[:tN+1]

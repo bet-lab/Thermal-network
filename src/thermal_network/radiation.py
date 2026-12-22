@@ -178,10 +178,11 @@ def get_BHI_DHI(
     """
     Convert Global Horizontal Irradiance to Beam and Diffuse components.
 
-    WeatherData places each hourly GHI at the end of its hour, so afternoon GHI is too high for the
-    solar altitude and BHI / sin(altitude) grows without bound towards sunset. BHI is therefore
-    limited to clear_sky_tolerance times its clear-sky estimate. The excess is counted as diffuse,
-    so BHI + DHI is always GHI.
+    WeatherData interpolates between hourly means, so close to sunrise and sunset GHI can be too high
+    for the solar altitude and BHI / sin(altitude) grows without bound. BHI is therefore limited to
+    clear_sky_tolerance times its clear-sky estimate. It can also act with a higher sun, when the air
+    is clearer than the estimate assumes or clouds change within the hour. The excess is counted as
+    diffuse, so BHI + DHI is always GHI.
     
     Args:
         GHI_MJm2 (float/array): Global Horizontal Irradiance (MJ/m²)
