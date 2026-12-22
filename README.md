@@ -25,7 +25,7 @@ uv run --no-project --python 3.12 scripts/check.py probe 3.15
 The first Python argument runs the check script. The last selects the Python under test and
 can also be a path to a Python executable. Each command uses a fresh temporary environment
 and prints the Python and dependency versions, package consistency check, and the results of
-five regression tests:
+six regression tests:
 
 - [TDMA conduction](tests/test_tdma_equilibrium.py): case counts and maximum absolute errors.
 - [Room and wall time steps](tests/test_room_time_step.py): indoor air against exact solutions for
@@ -36,6 +36,8 @@ five regression tests:
   the time each hourly sum belongs to, and conservation of the measured energy.
 - [Station coordinates](tests/test_station_coordinates.py): all 73 stations against the positions
   published by the Korea Meteorological Administration, and solar noon against an almanac example.
+- [Exergy flow between materials](tests/test_interface_exergy.py): interface temperatures against
+  thermal resistances in series, in steady sun and while a wall cools.
 
 - **Locked CI** checks that `uv.lock` matches the project metadata and installs it. Pull
   requests to `main` run Python 3.12 and 3.14, with 3.13 added for changes outside `README.md`

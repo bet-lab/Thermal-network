@@ -388,8 +388,8 @@ def run_building_exergy_model_fully_unsteady(
             T_L[cidx][n, 0]  = (construction.K_L[0] * T[cidx][n, 0] + h_co[cidx][n] * Toa[n,0] + Normal_irradiance[cidx][n]) / (construction.K_L[0] + h_co[cidx][n])
             T_R[cidx][n, -1] = (construction.K_R[-1] * T[cidx][n, -1] + h_ib * Tia[n,0]) / (construction.K_R[-1] + h_ib)
 
-            # Linear interpolation for interface temperatures
-            T_L[cidx][n, 1:]  = T[cidx][n, :-1] + (T[cidx][n, 1:] - T[cidx][n, :-1]) * (construction.dx[:-1] / (construction.dx[:-1] + construction.dx[1:]))
+            # Interface temperatures: the drop between two cell centers divides by the resistance of each half cell
+            T_L[cidx][n, 1:]  = T[cidx][n, :-1] + (T[cidx][n, 1:] - T[cidx][n, :-1]) * (construction.R[:-1] / (construction.R[:-1] + construction.R[1:]))
             T_R[cidx][n, :-1] = T_L[cidx][n, 1:]
 
             # Calculate heat fluxes
