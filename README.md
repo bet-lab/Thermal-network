@@ -25,7 +25,7 @@ uv run --no-project --python 3.12 scripts/check.py probe 3.15
 The first Python argument runs the check script. The last selects the Python under test and
 can also be a path to a Python executable. Each command uses a fresh temporary environment
 and prints the Python and dependency versions, package consistency check, and the results of
-four regression tests:
+five regression tests:
 
 - [TDMA conduction](tests/test_tdma_equilibrium.py): case counts and maximum absolute errors.
 - [Room and wall time steps](tests/test_room_time_step.py): indoor air against exact solutions for
@@ -34,6 +34,8 @@ four regression tests:
   geometry, and low sun with interpolated hourly irradiance.
 - [Hourly irradiance](tests/test_hourly_irradiance.py): wall beam from hourly sums against pvlib,
   the time each hourly sum belongs to, and conservation of the measured energy.
+- [Station coordinates](tests/test_station_coordinates.py): all 73 stations against the positions
+  published by the Korea Meteorological Administration, and solar noon against an almanac example.
 
 - **Locked CI** checks that `uv.lock` matches the project metadata and installs it. Pull
   requests to `main` run Python 3.12 and 3.14, with 3.13 added for changes outside `README.md`
@@ -85,7 +87,7 @@ Layer thickness/cell size are in m, conductivity in W/(m·K), specific heat in J
 | [weather.py](src/thermal_network/weather.py) | `SimulationTimeParameters`, hourly weather preprocessing, interpolation and solar-position preparation. |
 | [radiation.py](src/thermal_network/radiation.py) | Solar position, extraterrestrial radiation, Erbs diffuse fraction and irradiance on oriented surfaces. |
 | [convection.py](src/thermal_network/convection.py) | Roughness-dependent external convection coefficients. |
-| [location.py](src/thermal_network/location.py) | Korean location latitude/longitude dictionary; preserve Korean location keys such as `서울`. |
+| [location.py](src/thermal_network/location.py) | Korean location latitude/longitude dictionary in decimal degrees; preserve Korean location keys such as `서울`. |
 | [constant.py](src/thermal_network/constant.py) | Physical constants and time/energy/length/pressure conversions. |
 
 `SimulationTimeParameters.start_time` already accepts a `pandas.Timestamp` and builds calendar ranges. It labels the simulation grid; it does not establish arbitrary input-weather sampling or automatic alignment to any annual weather file. `WeatherData` still assumes hourly source values. Inspect the [research notebook](src/thermal_network/test.ipynb) and source signatures for coupled examples; match array lengths, time origin and the selected construction before calling `solar_to_unit_surface`.

@@ -33,9 +33,9 @@ class HourlyIrradianceTest(unittest.TestCase):
     # irradiance of test_tilted_beam.clear_day(day, 300), before that irradiance is summed per hour:
     # erbs(ghi, 90 - altitude, day_of_year)["dni"], then beam_component(90, azimuth, 90 - altitude, ...).
     PVLIB_DAILY_BEAM = {
-        "2024-03-20": {90: 2.2243, 180: 3.5935, 270: 2.2246},
-        "2024-06-21": {90: 3.0865, 180: 0.9986, 270: 3.0869},
-        "2024-12-21": {90: 1.0135, 180: 3.9624, 270: 1.0135},
+        "2024-03-20": {90: 2.2214, 180: 3.6093, 270: 2.2214},
+        "2024-06-21": {90: 3.0921, 180: 1.0201, 270: 3.0921},
+        "2024-12-21": {90: 1.0044, 180: 3.9491, 270: 1.0044},
     }
 
     def test_walls_receive_the_beam_of_the_irradiance_that_was_summed(self) -> None:
