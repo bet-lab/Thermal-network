@@ -20,6 +20,7 @@ concurrency:
 jobs:
   matrix:
     name: Select Python versions
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     outputs:
       python: ${{ steps.versions.outputs.python }}
@@ -54,12 +55,14 @@ jobs:
   regression:
     name: Locked Python ${{ matrix.python }}
     needs: matrix
+    # The selector is skipped outside pull requests, which the default success() check would pass on to this job.
+    if: ${{ !cancelled() && ((github.event_name == 'pull_request' && needs.matrix.result == 'success') || (github.event_name != 'pull_request' && needs.matrix.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        python: ${{ fromJSON(needs.matrix.outputs.python) }}
+        python: ${{ fromJSON(github.event_name != 'pull_request' && '["3.12","3.13","3.14"]' || needs.matrix.outputs.python) }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
